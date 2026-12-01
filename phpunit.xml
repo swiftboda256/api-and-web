@@ -11,6 +11,10 @@
         <testsuite name="Feature">
             <directory>tests/Feature</directory>
         </testsuite>
+        <!-- Opt-in load tests (LOAD_TEST=1); last, since they commit real rows. -->
+        <testsuite name="Load">
+            <directory>tests/Load</directory>
+        </testsuite>
     </testsuites>
     <source>
         <include>
