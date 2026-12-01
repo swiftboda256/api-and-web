@@ -1,5 +1,6 @@
 <?php
 
+use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -17,6 +18,14 @@ use Tests\TestCase;
 pest()->extend(TestCase::class)
     ->use(RefreshDatabase::class)
     ->in('Feature');
+
+// Load tests commit for real (each queue job in its own transaction, as in production):
+// one long RefreshDatabase transaction keeps every finished job row around, so each
+// "next job" lookup gets slower and the numbers stop meaning anything. Tables are
+// emptied before each test instead.
+pest()->extend(TestCase::class)
+    ->use(DatabaseTruncation::class)
+    ->in('Load');
 
 /*
 |--------------------------------------------------------------------------
