@@ -35,6 +35,10 @@ class VehicleTypeSeeder extends Seeder
                     ],
                 );
             }
+
+            // Car XL riders also get Car requests.
+            VehicleType::query()->where('code', 'car_xl')->first()?->servedVehicleTypes()
+                ->syncWithoutDetaching(VehicleType::query()->where('code', 'car')->pluck('id'));
         } finally {
             if ($actingUser instanceof User) {
                 Auth::setUser($actingUser);

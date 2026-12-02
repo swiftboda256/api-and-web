@@ -6,6 +6,7 @@ use Database\Factories\VehicleTypeFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 
 class VehicleType extends BaseModel
 {
@@ -61,6 +62,50 @@ class VehicleType extends BaseModel
     public function surgePricingSchedules(): HasMany
     {
         return $this->hasMany(SurgePricingSchedule::class);
+    }
+
+    /**
+     * Other vehicle types whose requests this type's riders also receive (e.g. Car XL → Car).
+     *
+     * @return BelongsToMany<VehicleType, $this>
+     */
+    public function servedVehicleTypes(): BelongsToMany
+    {
+        return $this->belongsToMany(self::class, 'vehicle_type_serves', 'vehicle_type_id', 'served_vehicle_type_id')->withTimestamps();
+    }
+
+    /**
+     * Vehicle type ids whose riders can take a request for $vehicleTypeId: the type itself
+     * plus every type set to also serve it.
+     *
+     * @return list<int>
+     */
+    public static function idsThatCanServe(int $vehicleTypeId): array
+    {
+        $others = DB::table('vehicle_type_serves')
+            ->where('served_vehicle_type_id', $vehicleTypeId)
+            ->pluck('vehicle_type_id')
+            ->map(fn ($id): int => (int) $id)
+            ->all();
+
+        return array_values(array_unique([$vehicleTypeId, ...$others]));
+    }
+
+    /**
+     * Vehicle type ids whose requests a rider with a $vehicleTypeId vehicle can take: their
+     * own type plus every type it is set to also serve.
+     *
+     * @return list<int>
+     */
+    public static function idsServedBy(int $vehicleTypeId): array
+    {
+        $others = DB::table('vehicle_type_serves')
+            ->where('vehicle_type_id', $vehicleTypeId)
+            ->pluck('served_vehicle_type_id')
+            ->map(fn ($id): int => (int) $id)
+            ->all();
+
+        return array_values(array_unique([$vehicleTypeId, ...$others]));
     }
 
     /**

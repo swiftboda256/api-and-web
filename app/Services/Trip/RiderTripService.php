@@ -13,6 +13,7 @@ use App\Models\TripLocation;
 use App\Models\TripPassenger;
 use App\Models\TripStop;
 use App\Models\User;
+use App\Models\VehicleType;
 use App\Models\Wallet;
 use App\Services\Checkout\CheckoutService;
 use App\Services\Payment\Constants\MobileMoneyTransactionStatus;
@@ -117,7 +118,7 @@ readonly class RiderTripService
         return Trip::query()
             ->where('status', 'searching')
             ->whereNull('rider_id')
-            ->where('vehicle_type_id', $vehicle->vehicle_type_id)
+            ->whereIn('vehicle_type_id', VehicleType::idsServedBy((int) $vehicle->vehicle_type_id))
             ->where(ST::distanceSphere($pickupStopLocation, $point), '<=', $radiusMeters)
             ->orderBy(ST::distanceSphere($pickupStopLocation, $point))
             ->with(['vehicleType', 'deliveries.sender', 'passengers.customer', 'passengers.fareBreakdown'])
@@ -176,6 +177,8 @@ readonly class RiderTripService
             ->whereIn('status', ['requested', 'searching'])
             ->whereNull('rider_id')
             ->where(ST::distanceSphere($pickupStopLocation, $riderProfile->current_location), '<=', $radiusMeters)
+            // Same for the vehicle type: only the trip's type, or one set to also serve it.
+            ->when($riderProfile->vehicle, fn ($query, $vehicle) => $query->whereIn('vehicle_type_id', VehicleType::idsServedBy((int) $vehicle->vehicle_type_id)))
             ->update([
                 'status' => 'accepted',
                 'rider_id' => $user->id,
