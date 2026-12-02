@@ -51,11 +51,16 @@ class Deploy extends Command
         $this->info('🧬 Running migrations ...');
         $this->runShellCommand('php artisan migrate --force');
 
-        // Step 7: Restart queue workers so they pick up the new code
+        // Step 7: Seed new configurations (firstOrCreate: only adds missing keys, never
+        // overwrites values changed in the admin)
+        $this->info('🧩 Seeding configurations ...');
+        $this->runShellCommand('php artisan db:seed --class=ConfigurationSeeder --force');
+
+        // Step 8: Restart queue workers so they pick up the new code
         $this->info('🔄 Restarting queue workers ...');
         $this->runShellCommand('php artisan queue:restart');
 
-        // Step 8: Exit maintenance mode
+        // Step 9: Exit maintenance mode
         $this->info('✅ Exiting maintenance mode ...');
         $this->runShellCommand('php artisan up');
 
