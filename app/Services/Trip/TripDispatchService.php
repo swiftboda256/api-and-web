@@ -8,6 +8,7 @@ use App\Models\RiderProfile;
 use App\Models\Trip;
 use App\Models\TripOffer;
 use App\Models\TripPassenger;
+use App\Models\VehicleType;
 use App\Services\Push\FcmGateway;
 use App\Services\Push\PushMessage;
 use App\Support\Geo;
@@ -205,7 +206,8 @@ readonly class TripDispatchService
     }
 
     /**
-     * Online riders with an approved vehicle of the trip's type, within the dispatch radius
+     * Online riders with an approved vehicle of the trip's type (or of a type set to also
+     * serve it, e.g. Car XL for Car -- see VehicleType::idsThatCanServe), within the dispatch radius
      * of the pickup and their wallet limit.
      *
      * @return Builder<RiderProfile>
@@ -219,7 +221,7 @@ readonly class TripDispatchService
             ->where('availability_status', 'online')
             ->whereNotNull('current_location')
             ->withinWalletLimit()
-            ->whereHas('vehicle', fn ($query) => $query->where('vehicle_type_id', $vehicleTypeId)->where('status', 'approved'))
+            ->whereHas('vehicle', fn ($query) => $query->whereIn('vehicle_type_id', VehicleType::idsThatCanServe($vehicleTypeId))->where('status', 'approved'))
             // Lets the spatial index narrow the search; distanceSphere alone can't use it.
             ->whereRaw('current_location && ST_MakeEnvelope(?, ?, ?, ?, 4326)', [
                 $pickup->getLongitude() - $longitudeSpan,

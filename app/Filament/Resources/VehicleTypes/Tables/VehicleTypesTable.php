@@ -29,6 +29,10 @@ class VehicleTypesTable
                     ->label('Free distance (km)')
                     ->numeric()
                     ->sortable(),
+                TextColumn::make('servedVehicleTypes.name')
+                    ->label('Also receives requests for')
+                    ->badge()
+                    ->placeholder('—'),
                 TextColumn::make('icon_url')
                     ->searchable(),
                 TextColumn::make('created_at')
