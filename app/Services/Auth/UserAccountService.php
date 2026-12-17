@@ -10,7 +10,6 @@ use App\Models\User;
 use App\Models\UserDeleteRequest;
 use App\Notifications\AccountDeletionRequestedNotification;
 use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -29,6 +28,8 @@ class UserAccountService
         $deleteRequest = DB::transaction(function () use ($user, $reason): UserDeleteRequest {
             $deleteRequest = UserDeleteRequest::query()->create([
                 'user_id' => $user->id,
+                'phone_hash' => UserDeleteRequest::hashPhone($user->phone),
+                'email_hash' => filled($user->email) ? UserDeleteRequest::hashEmail($user->email) : null,
                 'status' => 'pending',
                 'reason' => $reason,
                 'requested_at' => now(),
@@ -51,89 +52,30 @@ class UserAccountService
         return $deleteRequest;
     }
 
+    /**
+     * The admin panel's delete: the same flow as "delete account" in the apps (delete()) for
+     * each user, so the request, status, email and processing job are identical. Users with an
+     * active trip are skipped; a user with a pending request returns that request.
+     *
+     * @param  array<int, int>  $userIds
+     * @return Collection<int, UserDeleteRequest>
+     */
     public function bulkDelete(array $userIds, ?string $reason = null): Collection
     {
-        $userIds = array_values(array_unique($userIds));
+        $deleteRequests = new Collection;
 
-        $alreadyRequestedUserIds = UserDeleteRequest::query()
-            ->whereIn('user_id', $userIds)
-            ->where('status', 'pending')
-            ->pluck('user_id')
-            ->all();
+        User::query()
+            ->whereIn('id', array_values(array_unique($userIds)))
+            ->get()
+            ->each(function (User $user) use ($reason, $deleteRequests): void {
+                try {
+                    $deleteRequests->push($this->delete($user, $reason));
+                } catch (ValidationException) {
+                    // Active trip: skipped, the caller reports the difference.
+                }
+            });
 
-        $activeStatuses = ['requested', 'searching', 'accepted', 'arrived', 'in_progress'];
-        $activePassengerStatuses = ['requested', 'pending_approval', 'matched', 'arrived_pickup', 'picked_up', 'arrived_dropoff'];
-
-        $userIdsWithActiveTripsAsRider = Trip::query()
-            ->whereIn('rider_id', $userIds)
-            ->whereIn('status', $activeStatuses)
-            ->pluck('rider_id');
-
-        $userIdsWithActiveTripsAsCustomer = TripPassenger::query()->whereHas('trip')
-            ->whereIn('customer_id', $userIds)
-            ->whereIn('status', $activePassengerStatuses)
-            ->pluck('customer_id')
-            ->merge(
-                DeliveryDetails::query()->whereHas('trip')
-                    ->whereIn('sender_id', $userIds)
-                    ->whereIn('status', $activePassengerStatuses)
-                    ->pluck('sender_id')
-            );
-
-        $userIdsWithActiveTrips = $userIdsWithActiveTripsAsRider
-            ->merge($userIdsWithActiveTripsAsCustomer)
-            ->filter()
-            ->unique()
-            ->all();
-
-        $userIdsToDelete = array_values(array_diff($userIds, $alreadyRequestedUserIds, $userIdsWithActiveTrips));
-
-        $existingDeleteRequests = UserDeleteRequest::query()
-            ->whereIn('user_id', $alreadyRequestedUserIds)
-            ->where('status', 'pending')
-            ->get();
-
-        if ($userIdsToDelete === []) {
-            return $existingDeleteRequests;
-        }
-
-        $deleteRequests = DB::transaction(function () use ($userIdsToDelete, $reason): Collection {
-            $now = now();
-            $createdBy = Auth::id();
-
-            $rows = [];
-
-            foreach ($userIdsToDelete as $userId) {
-                $rows[] = [
-                    'user_id' => $userId,
-                    'status' => 'pending',
-                    'reason' => $reason,
-                    'requested_at' => $now,
-                    'scheduled_for' => $now,
-                    'created_by' => $createdBy,
-                    'created_at' => $now,
-                    'updated_at' => $now,
-                ];
-            }
-
-            UserDeleteRequest::query()->insert($rows);
-
-            User::query()->whereIn('id', $userIdsToDelete)->update([
-                'status' => 'deleted',
-                'allow_login' => false,
-            ]);
-
-            return UserDeleteRequest::query()
-                ->whereIn('user_id', $userIdsToDelete)
-                ->where('status', 'pending')
-                ->get();
-        });
-
-        foreach ($deleteRequests as $deleteRequest) {
-            ProcessAccountDeletionJob::dispatch($deleteRequest->id);
-        }
-
-        return $existingDeleteRequests->merge($deleteRequests);
+        return $deleteRequests;
     }
 
     /**

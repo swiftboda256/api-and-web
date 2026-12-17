@@ -89,7 +89,14 @@ class ProcessAccountDeletionJob implements ShouldQueue
             $riderProfile = $user->riderProfile;
 
             if ($riderProfile !== null) {
-                $riderProfile->vehicle?->delete();
+                $vehicle = $riderProfile->vehicle;
+
+                if ($vehicle !== null) {
+                    // Frees the plate (unique) for a new account, like the phone below.
+                    $vehicle->forceFill(['plate_number' => 'deleted-vehicle-'.$vehicle->id])->save();
+                    $vehicle->delete();
+                }
+
                 $riderProfile->documents()->delete();
                 $riderProfile->delete();
             }
