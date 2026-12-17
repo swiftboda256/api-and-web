@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Users\Tables;
 
+use App\Filament\Resources\Users\Actions\DeleteAccountActions;
 use App\Models\User;
 use App\Services\Auth\UserAccountService;
 use App\Services\User\UserCredentialService;
@@ -148,31 +149,7 @@ class UsersTable
                                 ->success()
                                 ->send();
                         }),
-                    Action::make('delete')
-                        ->label('Delete')
-                        ->icon(Heroicon::OutlinedTrash)
-                        ->color('danger')
-                        ->requiresConfirmation()
-                        ->modalDescription('This schedules the account for deletion. The user will be logged out and their data removed once processing completes.')
-                        ->visible(fn (User $record): bool => ! $record->trashed())
-                        ->action(function (User $record, UserAccountService $userAccountService): void {
-                            $deleteRequests = $userAccountService->bulkDelete([$record->id]);
-
-                            if ($deleteRequests->isEmpty()) {
-                                Notification::make()
-                                    ->title('Unable to delete user')
-                                    ->body('This user has an active trip. Please complete or cancel it before deleting the account.')
-                                    ->danger()
-                                    ->send();
-
-                                return;
-                            }
-
-                            Notification::make()
-                                ->title('Account deletion requested')
-                                ->success()
-                                ->send();
-                        }),
+                    DeleteAccountActions::make(),
                 ]),
             ])
             ->toolbarActions([
@@ -200,27 +177,7 @@ class UsersTable
                                 ->send();
                         })
                         ->deselectRecordsAfterCompletion(),
-                    BulkAction::make('delete')
-                        ->label('Delete')
-                        ->icon(Heroicon::OutlinedTrash)
-                        ->color('danger')
-                        ->requiresConfirmation()
-                        ->modalDescription('This schedules each selected account for deletion. Users with an active trip will be skipped.')
-                        ->action(function (Collection $records, UserAccountService $userAccountService): void {
-                            $userIds = $records->pluck('id')->all();
-
-                            $deleteRequests = $userAccountService->bulkDelete($userIds);
-
-                            $skipped = count($userIds) - $deleteRequests->count();
-
-                            Notification::make()
-                                ->title($skipped > 0
-                                    ? "Deletion requested, {$skipped} skipped (active trip)"
-                                    : 'Account deletion requested')
-                                ->success()
-                                ->send();
-                        })
-                        ->deselectRecordsAfterCompletion(),
+                    DeleteAccountActions::bulk(),
                     //                    ForceDeleteBulkAction::make(),
                     //                    RestoreBulkAction::make(),
                 ]),
